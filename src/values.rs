@@ -160,18 +160,16 @@ pub fn parse_date(s: &str) -> Option<Date> {
 /// down; `None` for an empty or unparseable string. A quantity beyond `i64`
 /// saturates.
 pub fn parse_memory(s: &str) -> Option<Filesize> {
-    parse_quantity(s).map(|bytes| Filesize::new(bytes as i64))
+    parse_quantity(s).map(|quantity| Filesize::new(quantity.scaled(0, Round::Down)))
 }
 
 /// Parse a Kubernetes CPU quantity (`"500m"`, `"2"`, `"0.5"`, `"100u"`,
 /// `"1500000n"`) to millicores; `None` for an empty or unparseable string.
 ///
 /// A fraction of a millicore rounds **up**, as `Quantity.MilliValue()` does
-/// (and so `kubectl top`): `999999n` is 1 millicore, not 0. The product is
-/// rounded to a nanocore first so `1000000n` stays exactly 1.
+/// (and so `kubectl top`): `999999n` is 1 millicore, not 0.
 pub fn parse_cpu(s: &str) -> Option<i64> {
-    let millis = parse_quantity(s)? * 1_000.0;
-    Some(((millis * 1e6).round() / 1e6).ceil() as i64)
+    parse_quantity(s).map(|quantity| quantity.scaled(3, Round::Up))
 }
 
 /// Parse a Kubernetes / Go duration string ("8760h", "15m", "1h30m");
@@ -211,6 +209,41 @@ pub fn json_cpu<const N: usize>(root: &Json, path: &[&str; N]) -> Option<i64> {
     parse_cpu(&quantity_text(json_at(root, path)?)?)
 }
 
+/// A quantity's exact value, `mantissa × 10^exp10`: decimal arithmetic, as
+/// Kubernetes' own, so `0.1` is a tenth and an `Ei` keeps its last byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Quantity {
+    mantissa: u128,
+    exp10: i32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Round {
+    Down,
+    Up,
+}
+
+impl Quantity {
+    /// The value times `10^shift` as a whole number, the remainder rounded
+    /// as asked; a value beyond `i64` saturates.
+    fn scaled(self, shift: i32, round: Round) -> i64 {
+        let exp = self.exp10.saturating_add(shift);
+        let power = 10u128.checked_pow(exp.unsigned_abs());
+        let whole = match (exp >= 0, power) {
+            (true, Some(power)) => self.mantissa.saturating_mul(power),
+            (true, None) if self.mantissa == 0 => 0,
+            (true, None) => u128::MAX,
+            (false, Some(power)) => {
+                let up = round == Round::Up && !self.mantissa.is_multiple_of(power);
+                self.mantissa / power + u128::from(up)
+            }
+            // Smaller than any power of ten a u128 holds: a remainder only.
+            (false, None) => u128::from(round == Round::Up && self.mantissa != 0),
+        };
+        i64::try_from(whole).unwrap_or(i64::MAX)
+    }
+}
+
 /// Parse a Kubernetes `Quantity` string to its value in base units
 /// (bytes, cores, or a plain count).
 ///
@@ -218,11 +251,8 @@ pub fn json_cpu<const N: usize>(root: &Json, path: &[&str; N]) -> Option<i64> {
 /// decimal SI (`n`, `u`, `m`, `k`, `M`, `G`, `T`, `P`, `E`) and a decimal
 /// exponent (`1e3`) — and fractional numbers (`"1.5Gi"`). Returns `None` for
 /// an empty, negative or unparseable string.
-fn parse_quantity(s: &str) -> Option<f64> {
+fn parse_quantity(s: &str) -> Option<Quantity> {
     let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
     for (suffix, shift) in [
         ("Ki", 10u32),
         ("Mi", 20),
@@ -232,35 +262,70 @@ fn parse_quantity(s: &str) -> Option<f64> {
         ("Ei", 60),
     ] {
         if let Some(n) = s.strip_suffix(suffix) {
-            return number(n).map(|v| v * (1u64 << shift) as f64);
+            return number(n).map(|q| Quantity {
+                mantissa: q.mantissa.saturating_mul(1 << shift),
+                ..q
+            });
         }
     }
-    for (suffix, factor) in [
-        ("n", 1e-9),
-        ("u", 1e-6),
-        ("m", 1e-3),
-        ("k", 1e3),
-        ("M", 1e6),
-        ("G", 1e9),
-        ("T", 1e12),
-        ("P", 1e15),
-        ("E", 1e18),
+    for (suffix, exp10) in [
+        ("n", -9),
+        ("u", -6),
+        ("m", -3),
+        ("k", 3),
+        ("M", 6),
+        ("G", 9),
+        ("T", 12),
+        ("P", 15),
+        ("E", 18),
     ] {
         if let Some(n) = s.strip_suffix(suffix) {
-            return number(n).map(|v| v * factor);
+            return number(n).map(|q| Quantity {
+                exp10: q.exp10.saturating_add(exp10),
+                ..q
+            });
         }
     }
     // A plain number, with or without an exponent.
     number(s)
 }
 
-/// The numeric part of a quantity: a non-negative decimal, possibly with an
-/// exponent (`"1e3"`), as Kubernetes' `Quantity` grammar allows.
-fn number(s: &str) -> Option<f64> {
-    s.trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v >= 0.0)
+/// The numeric part of a quantity: a non-negative decimal (`12`, `1.5`,
+/// `.5`), possibly with an exponent (`"1e3"`), as Kubernetes' `Quantity`
+/// grammar allows. Digits past what a `u128` holds are beyond any quantity
+/// a cluster stores: whole ones saturate, fractional ones are dropped.
+fn number(s: &str) -> Option<Quantity> {
+    let s = s.trim();
+    let s = s.strip_prefix('+').unwrap_or(s);
+    let (digits, exponent) = match s.split_once(['e', 'E']) {
+        Some((digits, exponent)) => (digits, exponent.parse::<i32>().ok()?),
+        None => (s, 0),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let all_digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if (whole.is_empty() && fraction.is_empty()) || !all_digits(whole) || !all_digits(fraction) {
+        return None;
+    }
+    let mut quantity = Quantity {
+        mantissa: 0,
+        exp10: exponent,
+    };
+    let push = |mantissa: u128, digit: u8| {
+        mantissa
+            .checked_mul(10)
+            .and_then(|m| m.checked_add(u128::from(digit - b'0')))
+    };
+    for digit in whole.bytes() {
+        quantity.mantissa = push(quantity.mantissa, digit).unwrap_or(u128::MAX);
+    }
+    for digit in fraction.bytes() {
+        let Some(mantissa) = push(quantity.mantissa, digit) else {
+            break;
+        };
+        quantity.mantissa = mantissa;
+        quantity.exp10 = quantity.exp10.saturating_sub(1);
+    }
+    Some(quantity)
 }
 
 /// Parse a Go `time.Duration` string into nanoseconds.
@@ -440,6 +505,40 @@ mod tests {
         assert_eq!(parse_cpu("999999n"), Some(1));
         assert_eq!(parse_cpu("1000000n"), Some(1));
         assert_eq!(parse_cpu("0.5"), Some(500));
+        assert_eq!(parse_cpu("2"), Some(2000));
+        assert_eq!(parse_cpu("100u"), Some(1));
+        assert_eq!(parse_cpu("1e-10"), Some(1));
+        assert_eq!(parse_cpu("0"), Some(0));
+        assert_eq!(parse_cpu("0n"), Some(0));
+        // Decimal arithmetic: exact where a float is not.
+        assert_eq!(parse_memory("0.1G").map(|f| f.get()), Some(100_000_000));
+        assert_eq!(
+            parse_memory("7.999999999Ei").map(|f| f.get()),
+            Some(9_223_372_035_701_854_303)
+        );
+        assert_eq!(
+            parse_memory("9007199254740993").map(|f| f.get()),
+            Some(9_007_199_254_740_993)
+        );
+        assert_eq!(parse_memory("1e3").map(|f| f.get()), Some(1_000));
+        assert_eq!(parse_memory("1E3").map(|f| f.get()), Some(1_000));
+        assert_eq!(
+            parse_memory("2E").map(|f| f.get()),
+            Some(2_000_000_000_000_000_000)
+        );
+        assert_eq!(parse_memory(".5Ki").map(|f| f.get()), Some(512));
+        assert_eq!(parse_memory("1000m").map(|f| f.get()), Some(1));
+        assert_eq!(parse_memory("1500m").map(|f| f.get()), Some(1));
+        // Beyond an i64 saturates, however far.
+        assert_eq!(parse_memory("16Ei").map(|f| f.get()), Some(i64::MAX));
+        assert_eq!(parse_memory("1e99").map(|f| f.get()), Some(i64::MAX));
+        assert_eq!(parse_memory("0e99").map(|f| f.get()), Some(0));
+        assert_eq!(parse_memory("1e-99").map(|f| f.get()), Some(0));
+        for bad in [
+            "-1", "1.2.3", "Ki", ".", "e3", "1e", "1 Ki x", "inf", "0x10",
+        ] {
+            assert_eq!(parse_memory(bad), None, "{bad}");
+        }
         // A bare JSON number is a quantity too.
         let j = serde_json::json!({"storage": 10737418240u64, "pods": 110});
         assert_eq!(
