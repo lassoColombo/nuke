@@ -1,0 +1,729 @@
+{
+  "CronJob": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "jobTemplate": {
+                "object": {
+                  "fields": {
+                    "metadata": {
+                      "object": {
+                        "fields": {
+                          "creationTimestamp": "date",
+                          "deletionTimestamp": "date",
+                          "managedFields": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "time": "date"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "spec": {
+                      "object": {
+                        "fields": {
+                          "template": {
+                            "object": {
+                              "fields": {
+                                "metadata": {
+                                  "object": {
+                                    "fields": {
+                                      "creationTimestamp": "date",
+                                      "deletionTimestamp": "date",
+                                      "managedFields": {
+                                        "list": {
+                                          "object": {
+                                            "fields": {
+                                              "time": "date"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "spec": {
+                                  "object": {
+                                    "fields": {
+                                      "containers": {
+                                        "list": {
+                                          "object": {
+                                            "fields": {
+                                              "env": {
+                                                "list": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "valueFrom": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "resourceFieldRef": {
+                                                              "object": {
+                                                                "fields": {
+                                                                  "divisor": "quantity"
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "resources": {
+                                                "object": {
+                                                  "fields": {
+                                                    "limits": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    },
+                                                    "requests": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "ephemeralContainers": {
+                                        "list": {
+                                          "object": {
+                                            "fields": {
+                                              "env": {
+                                                "list": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "valueFrom": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "resourceFieldRef": {
+                                                              "object": {
+                                                                "fields": {
+                                                                  "divisor": "quantity"
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "resources": {
+                                                "object": {
+                                                  "fields": {
+                                                    "limits": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    },
+                                                    "requests": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "initContainers": {
+                                        "list": {
+                                          "object": {
+                                            "fields": {
+                                              "env": {
+                                                "list": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "valueFrom": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "resourceFieldRef": {
+                                                              "object": {
+                                                                "fields": {
+                                                                  "divisor": "quantity"
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "resources": {
+                                                "object": {
+                                                  "fields": {
+                                                    "limits": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    },
+                                                    "requests": {
+                                                      "object": {
+                                                        "rest": "quantity"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "overhead": {
+                                        "object": {
+                                          "rest": "quantity"
+                                        }
+                                      },
+                                      "resources": {
+                                        "object": {
+                                          "fields": {
+                                            "limits": {
+                                              "object": {
+                                                "rest": "quantity"
+                                              }
+                                            },
+                                            "requests": {
+                                              "object": {
+                                                "rest": "quantity"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "volumes": {
+                                        "list": {
+                                          "object": {
+                                            "fields": {
+                                              "downwardAPI": {
+                                                "object": {
+                                                  "fields": {
+                                                    "items": {
+                                                      "list": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "resourceFieldRef": {
+                                                              "object": {
+                                                                "fields": {
+                                                                  "divisor": "quantity"
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "emptyDir": {
+                                                "object": {
+                                                  "fields": {
+                                                    "sizeLimit": "quantity"
+                                                  }
+                                                }
+                                              },
+                                              "ephemeral": {
+                                                "object": {
+                                                  "fields": {
+                                                    "volumeClaimTemplate": {
+                                                      "object": {
+                                                        "fields": {
+                                                          "metadata": {
+                                                            "object": {
+                                                              "fields": {
+                                                                "creationTimestamp": "date",
+                                                                "deletionTimestamp": "date",
+                                                                "managedFields": {
+                                                                  "list": {
+                                                                    "object": {
+                                                                      "fields": {
+                                                                        "time": "date"
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          "spec": {
+                                                            "object": {
+                                                              "fields": {
+                                                                "resources": {
+                                                                  "object": {
+                                                                    "fields": {
+                                                                      "limits": {
+                                                                        "object": {
+                                                                          "rest": "quantity"
+                                                                        }
+                                                                      },
+                                                                      "requests": {
+                                                                        "object": {
+                                                                          "rest": "quantity"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "projected": {
+                                                "object": {
+                                                  "fields": {
+                                                    "sources": {
+                                                      "list": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "downwardAPI": {
+                                                              "object": {
+                                                                "fields": {
+                                                                  "items": {
+                                                                    "list": {
+                                                                      "object": {
+                                                                        "fields": {
+                                                                          "resourceFieldRef": {
+                                                                            "object": {
+                                                                              "fields": {
+                                                                                "divisor": "quantity"
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "lastScheduleTime": "date",
+              "lastSuccessfulTime": "date"
+            }
+          }
+        }
+      }
+    }
+  },
+  "Job": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "template": {
+                "object": {
+                  "fields": {
+                    "metadata": {
+                      "object": {
+                        "fields": {
+                          "creationTimestamp": "date",
+                          "deletionTimestamp": "date",
+                          "managedFields": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "time": "date"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "spec": {
+                      "object": {
+                        "fields": {
+                          "containers": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "env": {
+                                    "list": {
+                                      "object": {
+                                        "fields": {
+                                          "valueFrom": {
+                                            "object": {
+                                              "fields": {
+                                                "resourceFieldRef": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "divisor": "quantity"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "resources": {
+                                    "object": {
+                                      "fields": {
+                                        "limits": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        },
+                                        "requests": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "ephemeralContainers": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "env": {
+                                    "list": {
+                                      "object": {
+                                        "fields": {
+                                          "valueFrom": {
+                                            "object": {
+                                              "fields": {
+                                                "resourceFieldRef": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "divisor": "quantity"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "resources": {
+                                    "object": {
+                                      "fields": {
+                                        "limits": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        },
+                                        "requests": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "initContainers": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "env": {
+                                    "list": {
+                                      "object": {
+                                        "fields": {
+                                          "valueFrom": {
+                                            "object": {
+                                              "fields": {
+                                                "resourceFieldRef": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "divisor": "quantity"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "resources": {
+                                    "object": {
+                                      "fields": {
+                                        "limits": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        },
+                                        "requests": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "overhead": {
+                            "object": {
+                              "rest": "quantity"
+                            }
+                          },
+                          "resources": {
+                            "object": {
+                              "fields": {
+                                "limits": {
+                                  "object": {
+                                    "rest": "quantity"
+                                  }
+                                },
+                                "requests": {
+                                  "object": {
+                                    "rest": "quantity"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "volumes": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "downwardAPI": {
+                                    "object": {
+                                      "fields": {
+                                        "items": {
+                                          "list": {
+                                            "object": {
+                                              "fields": {
+                                                "resourceFieldRef": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "divisor": "quantity"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "emptyDir": {
+                                    "object": {
+                                      "fields": {
+                                        "sizeLimit": "quantity"
+                                      }
+                                    }
+                                  },
+                                  "ephemeral": {
+                                    "object": {
+                                      "fields": {
+                                        "volumeClaimTemplate": {
+                                          "object": {
+                                            "fields": {
+                                              "metadata": {
+                                                "object": {
+                                                  "fields": {
+                                                    "creationTimestamp": "date",
+                                                    "deletionTimestamp": "date",
+                                                    "managedFields": {
+                                                      "list": {
+                                                        "object": {
+                                                          "fields": {
+                                                            "time": "date"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "spec": {
+                                                "object": {
+                                                  "fields": {
+                                                    "resources": {
+                                                      "object": {
+                                                        "fields": {
+                                                          "limits": {
+                                                            "object": {
+                                                              "rest": "quantity"
+                                                            }
+                                                          },
+                                                          "requests": {
+                                                            "object": {
+                                                              "rest": "quantity"
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "projected": {
+                                    "object": {
+                                      "fields": {
+                                        "sources": {
+                                          "list": {
+                                            "object": {
+                                              "fields": {
+                                                "downwardAPI": {
+                                                  "object": {
+                                                    "fields": {
+                                                      "items": {
+                                                        "list": {
+                                                          "object": {
+                                                            "fields": {
+                                                              "resourceFieldRef": {
+                                                                "object": {
+                                                                  "fields": {
+                                                                    "divisor": "quantity"
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "completionTime": "date",
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastProbeTime": "date",
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              },
+              "startTime": "date"
+            }
+          }
+        }
+      }
+    }
+  }
+}

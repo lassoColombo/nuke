@@ -36,11 +36,26 @@ use nu_protocol::{Record, Span, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::schema::{Shape, Shapes};
 use super::table::TableColumn;
 use super::{Columns, PrinterColumn, builtin};
 
 pub(super) fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// `tests/schemas/<group>/<version>.json`: the shapes of a group-version
+/// (`core` for the core group), as nuke stores them, captured by
+/// `schema::tests::capture`.
+pub(super) fn schema_path(group: &str, version: &str) -> PathBuf {
+    let group = match group {
+        "" => "core",
+        g => g,
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/schemas")
+        .join(group)
+        .join(format!("{version}.json"))
 }
 
 pub(super) fn snapshots_root() -> PathBuf {
@@ -65,6 +80,10 @@ pub(super) struct Fixture {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printer_columns: Option<Vec<PrinterColumn>>,
     pub items: Vec<Item>,
+    /// The schema's shape of the kind, from `tests/schemas`: not part of
+    /// the file, filled in by [`load_all`].
+    #[serde(skip)]
+    pub shape: Option<Shape>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -198,6 +217,25 @@ pub(super) fn load_all() -> Vec<(Gvr, Fixture)> {
             }
         }
     }
+    // The schema's word on each kind, as `nuke get` has it from the cluster.
+    let mut schemas: BTreeMap<(String, String), Option<Shapes>> = BTreeMap::new();
+    for (gvr, fixture) in &mut all {
+        let shapes = schemas
+            .entry((gvr.group.clone(), gvr.version.clone()))
+            .or_insert_with(|| {
+                let text = std::fs::read_to_string(schema_path(&gvr.group, &gvr.version)).ok()?;
+                Some(serde_json::from_str(&text).expect("a captured schema"))
+            });
+        let kind = fixture
+            .items
+            .first()
+            .and_then(|i| i.object["kind"].as_str());
+        fixture.shape = shapes
+            .as_ref()
+            .zip(kind)
+            .and_then(|(shapes, kind)| shapes.kind(kind))
+            .cloned();
+    }
     all.into_iter().collect()
 }
 
@@ -220,6 +258,7 @@ pub(super) fn columns(gvr: &Gvr, fixture: &Fixture) -> Columns {
         &fixture.columns,
         fixture.printer_columns.as_deref(),
         fixture.namespaced,
+        fixture.shape.as_ref(),
     )
 }
 

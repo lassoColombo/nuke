@@ -1,0 +1,132 @@
+{
+  "IPAddress": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Ingress": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "IngressClass": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "NetworkPolicy": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "ServiceCIDR": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,6 +7,8 @@
 //! from [`crate::columns`]: nuke's own definitions for a built-in, the CRD's
 //! printer columns for a custom resource, the Table's cells otherwise.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use anyhow::Result;
 use futures::future::join_all;
 use kube::{Client, Config, api::ListParams};
@@ -16,11 +18,12 @@ use nu_plugin::{DynamicCompletionCall, EngineInterface, EvaluatedCall, PluginCom
 #[allow(deprecated)]
 use nu_protocol::engine::{ArgType, ExperimentalMarker};
 use nu_protocol::{
-    Category, DynamicSuggestion, IntoValue, LabeledError, PipelineData, Record, Signature, Span,
-    SyntaxShape, Type, Value,
+    Category, DynamicSuggestion, LabeledError, PipelineData, Record, Signature, Span, SyntaxShape,
+    Type, Value,
 };
 use serde_json::Value as Json;
 
+use crate::columns::schema::{self, Shape};
 use crate::columns::table::{self, Table, TableColumn};
 use crate::columns::{Columns, OutputFormat, PrinterColumn, builtin, crd, self_describing};
 use crate::completions::{
@@ -66,6 +69,12 @@ impl PluginCommand for GetCommand {
                 SyntaxShape::String,
                 "Label selector: comma-separated key=value pairs (e.g. app=web,tier=frontend)",
                 Some('l'),
+            )
+            .named(
+                "field-selector",
+                SyntaxShape::String,
+                "Field selector: comma-separated field=value pairs (e.g. status.phase=Running,spec.nodeName=node-1)",
+                None,
             );
         decorators::switches(sig)
             // A list is a table; a get by name, and a category (one list per
@@ -146,7 +155,7 @@ struct Query<'a> {
     name: Option<String>,
     /// The namespace to read, `None` for `--all-namespaces`.
     namespace: Option<String>,
-    /// The label selector, passed to the apiserver verbatim.
+    /// The label and field selectors, passed to the apiserver verbatim.
     params: ListParams,
     format: Option<OutputFormat>,
     decorators: Vec<&'static Decorator>,
@@ -162,7 +171,7 @@ async fn run_get(plugin: &NukePlugin, env: &KubeEnv, call: &EvaluatedCall) -> Re
     }
 
     let selection = kube_env::selection(call)?;
-    let (config, client) = env.connect(&selection).await?;
+    let (config, client) = plugin.connect(env, &selection).await?;
     let namespace = match all_namespaces {
         true => None,
         false => Some(
@@ -171,15 +180,25 @@ async fn run_get(plugin: &NukePlugin, env: &KubeEnv, call: &EvaluatedCall) -> Re
         ),
     };
     // Trim to tolerate stray whitespace; an empty selector selects everything.
-    let params = match call.get_flag::<String>("labels")? {
-        Some(sel) if !sel.trim().is_empty() => {
-            if name.is_some() {
-                anyhow::bail!("a label selector cannot be combined with a resource name");
+    let selector = |flag: &str, what: &str| -> Result<Option<String>> {
+        let selector = call.get_flag::<String>(flag)?;
+        match selector.as_deref().map(str::trim) {
+            Some(sel) if !sel.is_empty() => {
+                if name.is_some() {
+                    anyhow::bail!("a {what} selector cannot be combined with a resource name");
+                }
+                Ok(Some(sel.to_string()))
             }
-            ListParams::default().labels(sel.trim())
+            _ => Ok(None),
         }
-        _ => ListParams::default(),
     };
+    let mut params = ListParams::default();
+    if let Some(labels) = selector("labels", "label")? {
+        params = params.labels(&labels);
+    }
+    if let Some(fields) = selector("field-selector", "field")? {
+        params = params.fields(&fields);
+    }
     let query = Query {
         env,
         config: &config,
@@ -278,8 +297,13 @@ async fn get_one_type(client: Client, entry: &ResourceEntry, q: &Query<'_>) -> R
     let format = q
         .format
         .unwrap_or(OutputFormat::default_for(q.name.is_some()));
-    let (table, printer) = fetch_with_columns(&client, entry, q, format).await?;
-    let rows = rows(entry, table, printer.as_deref(), format, q);
+    let (fetched, shapes) = futures::join!(
+        fetch_with_columns(&client, entry, q, format),
+        crate::commands::shapes(q.env, &client, q.config, &entry.group, &entry.version),
+    );
+    let (table, printer) = fetched?;
+    let shape = shapes.as_ref().and_then(|shapes| shapes.kind(&entry.kind));
+    let rows = rows(entry, table, printer.as_deref(), shape, format, q);
     match &q.name {
         Some(name) => rows.into_iter().next().ok_or_else(|| {
             anyhow::anyhow!(
@@ -297,12 +321,22 @@ async fn get_one_type(client: Client, entry: &ResourceEntry, q: &Query<'_>) -> R
 /// one table.
 async fn get_category(client: Client, entries: &[&ResourceEntry], q: &Query<'_>) -> Result<Value> {
     let format = q.format.unwrap_or(OutputFormat::Compact);
+    // One schema per group-version, whatever number of its types is listed.
+    let group_versions: BTreeSet<(&str, &str)> = entries
+        .iter()
+        .map(|e| (e.group.as_str(), e.version.as_str()))
+        .collect();
+    let schemas =
+        join_all(group_versions.iter().map(|(group, version)| {
+            crate::commands::shapes(q.env, &client, q.config, group, version)
+        }));
     let lists = join_all(
         entries
             .iter()
             .map(|entry| fetch_with_columns(&client, entry, q, format)),
-    )
-    .await;
+    );
+    let (schemas, lists) = futures::join!(schemas, lists);
+    let schemas: BTreeMap<_, _> = group_versions.into_iter().zip(schemas).collect();
 
     let mut record = Record::new();
     for (entry, result) in entries.iter().zip(lists) {
@@ -319,7 +353,10 @@ async fn get_category(client: Client, entries: &[&ResourceEntry], q: &Query<'_>)
                 return Err(anyhow::Error::new(e).context(format!("listing {}", entry.plural)));
             }
         };
-        let rows = rows(entry, table, printer.as_deref(), format, q);
+        let shape = schemas
+            .get(&(entry.group.as_str(), entry.version.as_str()))
+            .and_then(|shapes| shapes.as_ref()?.kind(&entry.kind));
+        let rows = rows(entry, table, printer.as_deref(), shape, format, q);
         record.push(category_key(entries, entry), Value::list(rows, q.span));
     }
     Ok(Value::record(record, q.span))
@@ -337,12 +374,14 @@ fn category_key(entries: &[&ResourceEntry], entry: &ResourceEntry) -> String {
     }
 }
 
-/// The rows of `table` in `format`: raw objects for `full`, otherwise the
-/// resource's columns and the decorators.
+/// The rows of `table` in `format`: the objects themselves for `full`,
+/// otherwise the resource's columns and the decorators; either way typed
+/// by the schema's `shape` of the kind, when the cluster serves one.
 fn rows(
     entry: &ResourceEntry,
     table: Table,
     printer: Option<&[PrinterColumn]>,
+    shape: Option<&Shape>,
     format: OutputFormat,
     q: &Query<'_>,
 ) -> Vec<Value> {
@@ -352,7 +391,10 @@ fn rows(
         return table
             .rows
             .into_iter()
-            .map(|row| self_describing(row.object, &api_version, &entry.kind).into_value(span))
+            .map(|row| {
+                let object = self_describing(row.object, &api_version, &entry.kind);
+                schema::value(shape, object, None, span)
+            })
             .collect();
     }
     let columns = Columns::resolve(
@@ -362,6 +404,7 @@ fn rows(
         &table.columns,
         printer,
         entry.namespaced,
+        shape,
     );
     let wide = format == OutputFormat::Wide;
     table

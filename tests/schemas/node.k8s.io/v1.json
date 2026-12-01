@@ -1,0 +1,36 @@
+{
+  "RuntimeClass": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "overhead": {
+          "object": {
+            "fields": {
+              "podFixed": {
+                "object": {
+                  "rest": "quantity"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "HorizontalPodAutoscaler": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "behavior": {
+                "object": {
+                  "fields": {
+                    "scaleDown": {
+                      "object": {
+                        "fields": {
+                          "tolerance": "quantity"
+                        }
+                      }
+                    },
+                    "scaleUp": {
+                      "object": {
+                        "fields": {
+                          "tolerance": "quantity"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "metrics": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "containerResource": {
+                        "object": {
+                          "fields": {
+                            "target": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "external": {
+                        "object": {
+                          "fields": {
+                            "target": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "object": {
+                        "object": {
+                          "fields": {
+                            "target": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "pods": {
+                        "object": {
+                          "fields": {
+                            "target": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "resource": {
+                        "object": {
+                          "fields": {
+                            "target": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              },
+              "currentMetrics": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "containerResource": {
+                        "object": {
+                          "fields": {
+                            "current": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "external": {
+                        "object": {
+                          "fields": {
+                            "current": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "object": {
+                        "object": {
+                          "fields": {
+                            "current": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "pods": {
+                        "object": {
+                          "fields": {
+                            "current": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "resource": {
+                        "object": {
+                          "fields": {
+                            "current": {
+                              "object": {
+                                "fields": {
+                                  "averageValue": "quantity",
+                                  "value": "quantity"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "lastScaleTime": "date"
+            }
+          }
+        }
+      }
+    }
+  }
+}

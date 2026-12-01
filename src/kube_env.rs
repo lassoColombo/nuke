@@ -13,6 +13,7 @@
 //! onto the engine's, as kubectl's own working directory would resolve it.
 
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use anyhow::Result;
 use http::Uri;
@@ -41,6 +42,15 @@ impl KubeEnv {
             xdg_cache_home: env_var(engine, "XDG_CACHE_HOME"),
             home: env_var(engine, "HOME"),
             cwd: engine.get_current_dir().ok().map(PathBuf::from),
+        }
+    }
+
+    /// An environment whose `KUBECONFIG` is the one file at `path`.
+    #[cfg(test)]
+    pub fn with_kubeconfig(path: &std::path::Path) -> Self {
+        Self {
+            kubeconfig: Some(path.to_string_lossy().into_owned()),
+            ..Self::default()
         }
     }
 
@@ -95,6 +105,23 @@ impl KubeEnv {
         let config = self.config(options).await?;
         let client = Client::try_from(config.clone())?;
         Ok((config, client))
+    }
+
+    /// The files [`Self::read_kubeconfig`] reads, each with its mtime
+    /// (`None` for one that does not exist): a connection made from them
+    /// stands while these hold ([`crate::plugin::NukePlugin::connect`]).
+    pub fn kubeconfig_files(&self) -> Vec<(PathBuf, Option<SystemTime>)> {
+        let mut paths = self.kubeconfig_paths();
+        if paths.is_empty() {
+            paths.extend(self.home().map(|h| h.join(".kube").join("config")));
+        }
+        paths
+            .into_iter()
+            .map(|path| {
+                let modified = path.metadata().and_then(|m| m.modified()).ok();
+                (path, modified)
+            })
+            .collect()
     }
 
     /// nuke's cache root: `$XDG_CACHE_HOME/nuke`, else `$HOME/.cache/nuke`,

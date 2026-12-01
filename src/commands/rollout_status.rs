@@ -121,7 +121,7 @@ async fn run_rollout_status(
     let namespace_flag: Option<String> = call.get_flag("namespace")?;
 
     let selection = crate::kube_env::selection(call)?;
-    let (config, client) = env.connect(&selection).await?;
+    let (config, client) = plugin.connect(env, &selection).await?;
     let namespace = namespace_flag.unwrap_or(config.default_namespace.clone());
 
     let cache = plugin

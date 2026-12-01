@@ -99,6 +99,7 @@ fn capture() {
                 columns: table.columns.clone(),
                 printer_columns,
                 items: items(&gvr, table),
+                shape: None,
             };
             if fixture.items.is_empty() {
                 empty.push(key);

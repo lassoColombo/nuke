@@ -75,19 +75,24 @@ impl PluginCommand for HttpGetCommand {
         let env = KubeEnv::from_engine(engine);
         plugin
             .rt
-            .block_on(run_http_get(&env, call))
+            .block_on(run_http_get(plugin, &env, call))
             .map_err(crate::commands::to_labeled)
     }
 }
 
-async fn run_http_get(env: &KubeEnv, call: &EvaluatedCall) -> Result<PipelineData> {
+async fn run_http_get(
+    plugin: &NukePlugin,
+    env: &KubeEnv,
+    call: &EvaluatedCall,
+) -> Result<PipelineData> {
     let path: String = call.req(0)?;
     let headers_flag: Option<Value> = call.get_flag("headers")?;
     let query_flag: Option<Value> = call.get_flag("params")?;
     let raw_flag: bool = call.has_flag("raw")?;
     let span = call.head;
 
-    let (_, client) = env.connect(&crate::kube_env::selection(call)?).await?;
+    let selection = crate::kube_env::selection(call)?;
+    let (_, client) = plugin.connect(env, &selection).await?;
     let uri = build_uri(&path, query_flag.as_ref())?;
     let mut req_builder = http::Request::builder().method(http::Method::GET).uri(uri);
     if let Some(Value::Record { val, .. }) = &headers_flag {

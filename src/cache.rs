@@ -1,6 +1,7 @@
-//! What discovery and the CRD printer columns share on disk: the files of
-//! one cluster live under a name made from its URL, are written atomically,
-//! and serve for kubectl's discovery TTL.
+//! What discovery, the CRD printer columns and the schemas share on disk:
+//! the files of one cluster live under a name made from its URL, are
+//! written atomically, and serve for kubectl's discovery TTL; an answer
+//! that is "none" or "forbidden" is stored as such ([`Stored`]).
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -8,11 +9,60 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result};
 use http::Uri;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value as Json;
 
 /// How long a stored answer serves before it is fetched anew: kubectl's
 /// discovery TTL, so nuke and kubectl go stale together, and a CRD's
 /// columns with its resource.
 pub const TTL: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// How long a forbidden read is remembered: short, since a role may be
+/// granted at any time, and a role that is not costs a request per period.
+pub const FORBIDDEN_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// The file's form of [`Stored::Forbidden`].
+const FORBIDDEN: &str = "forbidden";
+
+/// What the cluster answered when asked for something nuke keeps per
+/// resource (a CRD's printer columns, a group-version's schema), as its
+/// file holds it: the value, `null`, or `"forbidden"`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stored<T> {
+    Value(T),
+    /// The cluster has none (a 404). Stored, so the miss is paid once.
+    Absent,
+    /// nuke may not read it (a 403). Stored for [`FORBIDDEN_TTL`].
+    Forbidden,
+}
+
+/// The answer stored at `path`, when there is one younger than its TTL:
+/// [`FORBIDDEN_TTL`] for a forbidden read, [`TTL`] otherwise. A file that
+/// holds anything else is no answer.
+pub fn read<T: DeserializeOwned>(path: &Path) -> Option<Stored<T>> {
+    let modified = path.metadata().and_then(|m| m.modified()).ok()?;
+    let bytes = std::fs::read(path).ok()?;
+    let answer = match serde_json::from_slice::<Json>(&bytes).ok()? {
+        Json::Null => Stored::Absent,
+        Json::String(s) if s == FORBIDDEN => Stored::Forbidden,
+        value => Stored::Value(serde_json::from_value(value).ok()?),
+    };
+    let ttl = match answer {
+        Stored::Forbidden => FORBIDDEN_TTL,
+        _ => TTL,
+    };
+    (age(modified) < ttl).then_some(answer)
+}
+
+/// Store `answer` at `path`, atomically, replacing what is there.
+pub fn write<T: Serialize>(path: &Path, answer: &Stored<T>) -> Result<()> {
+    let stored = match answer {
+        Stored::Value(value) => serde_json::to_value(value)?,
+        Stored::Absent => Json::Null,
+        Stored::Forbidden => Json::String(FORBIDDEN.into()),
+    };
+    write_atomic(path, &serde_json::to_vec(&stored)?)
+}
 
 /// The cluster at `url` as one path segment: the URL percent-encoded, so
 /// that it is reversible whatever the URL holds (a port, a proxy path).

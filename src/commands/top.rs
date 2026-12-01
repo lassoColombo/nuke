@@ -11,6 +11,7 @@ use nu_protocol::{
 };
 use serde_json::Value as Json;
 
+use crate::columns::schema::{self, Shapes};
 use crate::columns::{OutputFormat, self_describing};
 use crate::commands::{get_json, list_json};
 use crate::completions::{
@@ -25,6 +26,19 @@ use crate::values::{
 
 /// The metrics API both `top` views read.
 const METRICS: &str = "/apis/metrics.k8s.io/v1beta1";
+const METRICS_GROUP: &str = "metrics.k8s.io";
+const METRICS_VERSION: &str = "v1beta1";
+
+/// The `full` rows: the metrics objects themselves, typed by the schema's
+/// shape of `kind` when the metrics API serves one.
+fn full(items: Vec<Json>, kind: &str, shapes: Option<&Shapes>, span: Span) -> Vec<Value> {
+    let api_version = format!("{METRICS_GROUP}/{METRICS_VERSION}");
+    let shape = shapes.and_then(|shapes| shapes.kind(kind));
+    items
+        .into_iter()
+        .map(|item| schema::value(shape, self_describing(item, &api_version, kind), None, span))
+        .collect()
+}
 
 pub struct TopCommand;
 
@@ -199,6 +213,7 @@ fn pod_metrics_to_value(item: &Json, span: Span, format: OutputFormat) -> Value 
 async fn top_nodes(
     client: &Client,
     name: Option<&str>,
+    shapes: Option<&Shapes>,
     span: Span,
     format: OutputFormat,
 ) -> Result<Vec<Value>> {
@@ -211,11 +226,7 @@ async fn top_nodes(
     }
 
     if format == OutputFormat::Full {
-        let api_version = METRICS.trim_start_matches("/apis/");
-        return Ok(metrics
-            .into_iter()
-            .map(|m| self_describing(m, api_version, "NodeMetrics").into_value(span))
-            .collect());
+        return Ok(full(metrics, "NodeMetrics", shapes, span));
     }
 
     // Allocatable capacity comes from the Node objects themselves.
@@ -243,6 +254,7 @@ async fn top_pods(
     name: Option<&str>,
     namespace: &str,
     all_namespaces: bool,
+    shapes: Option<&Shapes>,
     span: Span,
     format: OutputFormat,
 ) -> Result<Vec<Value>> {
@@ -256,11 +268,7 @@ async fn top_pods(
     };
 
     if format == OutputFormat::Full {
-        let api_version = METRICS.trim_start_matches("/apis/");
-        return Ok(items
-            .into_iter()
-            .map(|i| self_describing(i, api_version, "PodMetrics").into_value(span))
-            .collect());
+        return Ok(full(items, "PodMetrics", shapes, span));
     }
 
     Ok(items
@@ -269,7 +277,7 @@ async fn top_pods(
         .collect())
 }
 
-async fn run_top(env: &KubeEnv, call: &EvaluatedCall) -> Result<PipelineData> {
+async fn run_top(plugin: &NukePlugin, env: &KubeEnv, call: &EvaluatedCall) -> Result<PipelineData> {
     let resource: String = call.req(0)?;
     let name: Option<String> = call.opt(1)?;
     let namespace_flag: Option<String> = call.get_flag("namespace")?;
@@ -280,17 +288,30 @@ async fn run_top(env: &KubeEnv, call: &EvaluatedCall) -> Result<PipelineData> {
     let format =
         OutputFormat::from_flag(call)?.unwrap_or(OutputFormat::default_for(name.is_some()));
     let span = call.head;
-    let (config, client) = env.connect(&crate::kube_env::selection(call)?).await?;
-    let namespace = namespace_flag.unwrap_or(config.default_namespace);
+    let selection = crate::kube_env::selection(call)?;
+    let (config, client) = plugin.connect(env, &selection).await?;
+    let namespace = namespace_flag.unwrap_or(config.default_namespace.clone());
+
+    // Only `full` shows the objects the schema types.
+    let shapes = match format {
+        OutputFormat::Full => {
+            crate::commands::shapes(env, &client, &config, METRICS_GROUP, METRICS_VERSION).await
+        }
+        _ => None,
+    };
+    let shapes = shapes.as_ref();
 
     let rows = match resource.as_str() {
-        "node" | "nodes" | "no" => top_nodes(&client, name.as_deref(), span, format).await?,
+        "node" | "nodes" | "no" => {
+            top_nodes(&client, name.as_deref(), shapes, span, format).await?
+        }
         "pod" | "pods" | "po" => {
             top_pods(
                 &client,
                 name.as_deref(),
                 &namespace,
                 all_namespaces,
+                shapes,
                 span,
                 format,
             )
@@ -364,7 +385,7 @@ impl PluginCommand for TopCommand {
         let env = KubeEnv::from_engine(engine);
         plugin
             .rt
-            .block_on(run_top(&env, call))
+            .block_on(run_top(plugin, &env, call))
             .map_err(crate::commands::to_labeled)
     }
 

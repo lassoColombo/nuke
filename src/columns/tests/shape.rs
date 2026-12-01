@@ -8,6 +8,9 @@
 //!   and never repeats a column (`Record::push` does not deduplicate);
 //! * a column named like a `--show-*` decorator holds the decorator's
 //!   value, since `decorators::apply` steps aside for it;
+//! * the schema types leaves only: the `full` object of every fixture is
+//!   the raw object with some strings and numbers become dates, filesizes
+//!   and ints, never another structure, whatever the mutation;
 //! * a built-in's compact row is flat: every column a scalar or a list of
 //!   scalars, so a list of objects renders one line per object. Records
 //!   and lists of records are wide (nushell's table expands a nested table
@@ -18,7 +21,7 @@
 use serde_json::Value as Json;
 
 use super::{load_all, row, row_of};
-use crate::columns::builtin;
+use crate::columns::{builtin, schema};
 use crate::decorators::DECORATORS;
 
 #[derive(Clone, Copy, Debug)]
@@ -221,6 +224,76 @@ fn compact_rows_are_flat() {
     assert!(
         violations.is_empty(),
         "{} nested compact columns (make them wide, or read kubectl's cell):\n{}",
+        violations.len(),
+        violations.join("\n")
+    );
+}
+
+/// Where `typed` is not `raw` with only leaves retyped: the path.
+fn retyped_beyond_leaves(typed: &nu_protocol::Value, raw: &nu_protocol::Value) -> Option<String> {
+    use nu_protocol::Value;
+    match (typed, raw) {
+        (Value::Record { val: t, .. }, Value::Record { val: r, .. }) => {
+            if t.columns().ne(r.columns()) {
+                return Some(String::new());
+            }
+            t.iter()
+                .zip(r.values())
+                .find_map(|((key, t), r)| Some(format!(".{key}{}", retyped_beyond_leaves(t, r)?)))
+        }
+        (Value::List { vals: t, .. }, Value::List { vals: r, .. }) => match t.len() == r.len() {
+            true => t
+                .iter()
+                .zip(r)
+                .find_map(|(t, r)| Some(format!("[]{}", retyped_beyond_leaves(t, r)?))),
+            false => Some(String::new()),
+        },
+        (
+            Value::Date { .. } | Value::Filesize { .. } | Value::Int { .. },
+            Value::String { .. } | Value::Int { .. } | Value::Float { .. },
+        ) => None,
+        (t, r) => (t != r).then(String::new),
+    }
+}
+
+#[test]
+fn the_schema_types_leaves_only() {
+    use nu_protocol::{IntoValue, Value};
+    let span = nu_protocol::Span::test_data();
+    let mut violations = Vec::new();
+    let mut dates = 0;
+    for (gvr, fixture) in load_all() {
+        let Some(shape) = &fixture.shape else {
+            continue;
+        };
+        for item in &fixture.items {
+            let full = |object: &Json| schema::value(Some(shape), object.clone(), None, span);
+            let created = full(&item.object)
+                .get_data_by_key("metadata")
+                .and_then(|m| m.get_data_by_key("creationTimestamp"));
+            match created {
+                Some(Value::Date { .. }) => dates += 1,
+                other => violations.push(format!(
+                    "{} {}: creationTimestamp is {other:?}",
+                    gvr.key(),
+                    item.id()
+                )),
+            }
+            let objects = MUTATIONS.iter().map(|m| mutated(&item.object, *m));
+            for object in objects.chain([item.object.clone()]) {
+                let raw = object.clone().into_value(span);
+                if let Some(path) = retyped_beyond_leaves(&full(&object), &raw) {
+                    violations.push(format!("{} {}: {path}", gvr.key(), item.id()));
+                }
+            }
+        }
+    }
+    violations.sort();
+    violations.dedup();
+    assert!(dates > 0, "no fixture has a schema");
+    assert!(
+        violations.is_empty(),
+        "{} objects the schema reshapes:\n{}",
         violations.len(),
         violations.join("\n")
     );

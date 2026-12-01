@@ -18,7 +18,7 @@ use nu_protocol::engine::ArgType;
 
 use serde_json::Value as Json;
 
-use crate::commands::list_json;
+use crate::commands::list_metadata;
 use crate::kube_env::KubeEnv;
 use crate::plugin::NukePlugin;
 use crate::values::{meta_labels, meta_name};
@@ -50,7 +50,7 @@ pub fn complete_common_flag(
         "namespace" => Some(
             plugin
                 .rt
-                .block_on(complete_namespaces(env, &selection(&call.call)))
+                .block_on(complete_namespaces(plugin, env, &selection(&call.call)))
                 .unwrap_or_default(),
         ),
         _ => None,
@@ -95,11 +95,12 @@ fn kubeconfig_names(
 }
 
 async fn complete_namespaces(
+    plugin: &NukePlugin,
     env: &KubeEnv,
     sel: &KubeConfigOptions,
 ) -> Result<Vec<DynamicSuggestion>> {
-    let (_, client) = env.connect(sel).await?;
-    let namespaces = list_json(&client, "/api/v1/namespaces").await?;
+    let (_, client) = plugin.connect(env, sel).await?;
+    let namespaces = list_metadata(&client, "/api/v1/namespaces").await?;
     Ok(namespaces
         .iter()
         .map(|ns| suggestion(meta_name(ns)))
@@ -110,7 +111,7 @@ fn complete_output() -> Vec<DynamicSuggestion> {
     [
         ("compact", "Flat row of primitive columns"),
         ("wide", "Compact plus extended and nested columns"),
-        ("full", "The raw object from the apiserver"),
+        ("full", "The whole object, typed by the cluster's schema"),
     ]
     .into_iter()
     .map(|(value, description)| DynamicSuggestion {
@@ -224,7 +225,7 @@ async fn list_objects(
     all_namespaces: bool,
     sel: &KubeConfigOptions,
 ) -> Result<Vec<Json>> {
-    let (config, client) = env.connect(sel).await?;
+    let (config, client) = plugin.connect(env, sel).await?;
     let Some(cache) = plugin.discovery(env, &config) else {
         return Ok(Vec::new());
     };
@@ -235,7 +236,7 @@ async fn list_objects(
         true => None,
         false => Some(namespace.unwrap_or(&config.default_namespace)),
     };
-    list_json(&client, &entry.url_path(namespace)).await
+    list_metadata(&client, &entry.url_path(namespace)).await
 }
 
 fn suggestion(value: impl Into<String>) -> DynamicSuggestion {

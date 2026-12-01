@@ -1,0 +1,446 @@
+{
+  "DeviceClass": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "DeviceTaintRule": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "taint": {
+                "object": {
+                  "fields": {
+                    "timeAdded": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "ResourceClaim": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "devices": {
+                "object": {
+                  "fields": {
+                    "requests": {
+                      "list": {
+                        "object": {
+                          "fields": {
+                            "exactly": {
+                              "object": {
+                                "fields": {
+                                  "capacity": {
+                                    "object": {
+                                      "fields": {
+                                        "requests": {
+                                          "object": {
+                                            "rest": "quantity"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "firstAvailable": {
+                              "list": {
+                                "object": {
+                                  "fields": {
+                                    "capacity": {
+                                      "object": {
+                                        "fields": {
+                                          "requests": {
+                                            "object": {
+                                              "rest": "quantity"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "allocation": {
+                "object": {
+                  "fields": {
+                    "allocationTimestamp": "date",
+                    "devices": {
+                      "object": {
+                        "fields": {
+                          "results": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "consumedCapacity": {
+                                    "object": {
+                                      "rest": "quantity"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "devices": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "conditions": {
+                        "list": {
+                          "object": {
+                            "fields": {
+                              "lastTransitionTime": "date"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "ResourceClaimTemplate": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "metadata": {
+                "object": {
+                  "fields": {
+                    "creationTimestamp": "date",
+                    "deletionTimestamp": "date",
+                    "managedFields": {
+                      "list": {
+                        "object": {
+                          "fields": {
+                            "time": "date"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "spec": {
+                "object": {
+                  "fields": {
+                    "devices": {
+                      "object": {
+                        "fields": {
+                          "requests": {
+                            "list": {
+                              "object": {
+                                "fields": {
+                                  "exactly": {
+                                    "object": {
+                                      "fields": {
+                                        "capacity": {
+                                          "object": {
+                                            "fields": {
+                                              "requests": {
+                                                "object": {
+                                                  "rest": "quantity"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "firstAvailable": {
+                                    "list": {
+                                      "object": {
+                                        "fields": {
+                                          "capacity": {
+                                            "object": {
+                                              "fields": {
+                                                "requests": {
+                                                  "object": {
+                                                    "rest": "quantity"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "ResourceSlice": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "devices": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "capacity": {
+                        "object": {
+                          "rest": {
+                            "object": {
+                              "fields": {
+                                "requestPolicy": {
+                                  "object": {
+                                    "fields": {
+                                      "default": "quantity",
+                                      "validRange": {
+                                        "object": {
+                                          "fields": {
+                                            "max": "quantity",
+                                            "min": "quantity",
+                                            "step": "quantity"
+                                          }
+                                        }
+                                      },
+                                      "validValues": {
+                                        "list": "quantity"
+                                      }
+                                    }
+                                  }
+                                },
+                                "value": "quantity"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "consumesCounters": {
+                        "list": {
+                          "object": {
+                            "fields": {
+                              "counters": {
+                                "object": {
+                                  "rest": {
+                                    "object": {
+                                      "fields": {
+                                        "value": "quantity"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nodeAllocatableResources": {
+                        "object": {
+                          "rest": {
+                            "object": {
+                              "fields": {
+                                "mapping": {
+                                  "object": {
+                                    "fields": {
+                                      "capacityMultiplier": "quantity",
+                                      "deviceMultiplier": "quantity"
+                                    }
+                                  }
+                                },
+                                "overhead": {
+                                  "object": {
+                                    "fields": {
+                                      "perContainer": "quantity",
+                                      "perPod": "quantity"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "taints": {
+                        "list": {
+                          "object": {
+                            "fields": {
+                              "timeAdded": "date"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "sharedCounters": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "counters": {
+                        "object": {
+                          "rest": {
+                            "object": {
+                              "fields": {
+                                "value": "quantity"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

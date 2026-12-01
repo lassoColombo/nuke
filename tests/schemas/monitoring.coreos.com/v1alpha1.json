@@ -1,0 +1,365 @@
+{
+  "PrometheusAgent": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "spec": {
+          "object": {
+            "fields": {
+              "containers": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "env": {
+                        "list": {
+                          "object": {
+                            "fields": {
+                              "valueFrom": {
+                                "object": {
+                                  "fields": {
+                                    "resourceFieldRef": {
+                                      "object": {
+                                        "fields": {
+                                          "divisor": "quantity"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "resources": {
+                        "object": {
+                          "fields": {
+                            "limits": {
+                              "object": {
+                                "rest": "quantity"
+                              }
+                            },
+                            "requests": {
+                              "object": {
+                                "rest": "quantity"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "initContainers": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "env": {
+                        "list": {
+                          "object": {
+                            "fields": {
+                              "valueFrom": {
+                                "object": {
+                                  "fields": {
+                                    "resourceFieldRef": {
+                                      "object": {
+                                        "fields": {
+                                          "divisor": "quantity"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "resources": {
+                        "object": {
+                          "fields": {
+                            "limits": {
+                              "object": {
+                                "rest": "quantity"
+                              }
+                            },
+                            "requests": {
+                              "object": {
+                                "rest": "quantity"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "resources": {
+                "object": {
+                  "fields": {
+                    "limits": {
+                      "object": {
+                        "rest": "quantity"
+                      }
+                    },
+                    "requests": {
+                      "object": {
+                        "rest": "quantity"
+                      }
+                    }
+                  }
+                }
+              },
+              "storage": {
+                "object": {
+                  "fields": {
+                    "emptyDir": {
+                      "object": {
+                        "fields": {
+                          "sizeLimit": "quantity"
+                        }
+                      }
+                    },
+                    "ephemeral": {
+                      "object": {
+                        "fields": {
+                          "volumeClaimTemplate": {
+                            "object": {
+                              "fields": {
+                                "spec": {
+                                  "object": {
+                                    "fields": {
+                                      "resources": {
+                                        "object": {
+                                          "fields": {
+                                            "limits": {
+                                              "object": {
+                                                "rest": "quantity"
+                                              }
+                                            },
+                                            "requests": {
+                                              "object": {
+                                                "rest": "quantity"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "volumeClaimTemplate": {
+                      "object": {
+                        "fields": {
+                          "spec": {
+                            "object": {
+                              "fields": {
+                                "resources": {
+                                  "object": {
+                                    "fields": {
+                                      "limits": {
+                                        "object": {
+                                          "rest": "quantity"
+                                        }
+                                      },
+                                      "requests": {
+                                        "object": {
+                                          "rest": "quantity"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "status": {
+                            "object": {
+                              "fields": {
+                                "allocatedResources": {
+                                  "object": {
+                                    "rest": "quantity"
+                                  }
+                                },
+                                "capacity": {
+                                  "object": {
+                                    "rest": "quantity"
+                                  }
+                                },
+                                "conditions": {
+                                  "list": {
+                                    "object": {
+                                      "fields": {
+                                        "lastProbeTime": "date",
+                                        "lastTransitionTime": "date"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "tracingConfig": {
+                "object": {
+                  "fields": {
+                    "samplingFraction": "quantity"
+                  }
+                }
+              },
+              "volumes": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "downwardAPI": {
+                        "object": {
+                          "fields": {
+                            "items": {
+                              "list": {
+                                "object": {
+                                  "fields": {
+                                    "resourceFieldRef": {
+                                      "object": {
+                                        "fields": {
+                                          "divisor": "quantity"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "emptyDir": {
+                        "object": {
+                          "fields": {
+                            "sizeLimit": "quantity"
+                          }
+                        }
+                      },
+                      "ephemeral": {
+                        "object": {
+                          "fields": {
+                            "volumeClaimTemplate": {
+                              "object": {
+                                "fields": {
+                                  "spec": {
+                                    "object": {
+                                      "fields": {
+                                        "resources": {
+                                          "object": {
+                                            "fields": {
+                                              "limits": {
+                                                "object": {
+                                                  "rest": "quantity"
+                                                }
+                                              },
+                                              "requests": {
+                                                "object": {
+                                                  "rest": "quantity"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "projected": {
+                        "object": {
+                          "fields": {
+                            "sources": {
+                              "list": {
+                                "object": {
+                                  "fields": {
+                                    "downwardAPI": {
+                                      "object": {
+                                        "fields": {
+                                          "items": {
+                                            "list": {
+                                              "object": {
+                                                "fields": {
+                                                  "resourceFieldRef": {
+                                                    "object": {
+                                                      "fields": {
+                                                        "divisor": "quantity"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

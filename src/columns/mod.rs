@@ -17,7 +17,8 @@
 //!
 //! A definition's source is a JSONPath over the object ([`jsonpath`]),
 //! which yields the field's own JSON — a list stays a list, a number a
-//! number — typed by the declared [`Ty`]; or, for the few cells kubectl
+//! number — typed by the declared [`Ty`], and where that leaves the node
+//! its own shape, by the cluster's schema ([`schema`]); or, for the few cells kubectl
 //! computes from more than one field (a pod's STATUS), the apiserver's
 //! cell, read by one of the cell grammars. A path nuke cannot read falls
 //! back to the cell. The column list never depends on the object: a
@@ -26,6 +27,7 @@
 pub mod builtin;
 pub mod crd;
 pub mod jsonpath;
+pub mod schema;
 pub mod table;
 
 #[cfg(test)]
@@ -39,6 +41,7 @@ use crate::values::{
     parse_memory, quantity_text,
 };
 use jsonpath::Path;
+use schema::{Leaf, Shape};
 use table::TableColumn;
 
 // ---------------------------------------------------------------------------
@@ -196,7 +199,9 @@ pub struct PrinterColumn {
     pub name: String,
     #[serde(rename = "type")]
     pub r#type: String,
-    #[serde(rename = "jsonPath")]
+    /// Empty for a column the CRD computes with a CEL `expression` instead
+    /// (KEP-4595): nuke evaluates no CEL, so that column reads its cell.
+    #[serde(rename = "jsonPath", default, skip_serializing_if = "String::is_empty")]
     pub json_path: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub priority: i64,
@@ -215,13 +220,21 @@ impl PrinterColumn {
             "date" => Ty::Date,
             _ => Ty::String,
         };
-        Column {
-            name: self.name.clone(),
-            source: Source::Path {
+        let source = match self.json_path.is_empty() {
+            // No path to read: the apiserver's cell, which it computed.
+            true => Source::Cell {
+                name: self.name.clone(),
+                grammar: Grammar::Text,
+            },
+            false => Source::Path {
                 paths: vec![self.json_path.clone()],
                 ty,
                 agg: Agg::First,
             },
+        };
+        Column {
+            name: self.name.clone(),
+            source,
             default: Dflt::None,
             priority: self.priority,
         }
@@ -280,8 +293,13 @@ pub fn column_name(kubectl: &str) -> String {
 
 /// Where a resolved definition reads its value.
 enum Read {
-    /// Paths over the object, tried in order.
-    Path { paths: Vec<Path>, ty: Ty, agg: Agg },
+    /// Paths over the object, tried in order, each with what the schema
+    /// says of the node it reaches.
+    Path {
+        paths: Vec<(Path, Leaf)>,
+        ty: Ty,
+        agg: Agg,
+    },
     /// The apiserver's cell, at this index of the Table's columns.
     Cell { index: usize, grammar: Grammar },
     /// A cell the Table does not have: always nothing.
@@ -304,7 +322,9 @@ impl Columns {
     /// The definitions for a resource: nuke's own for a built-in, else the
     /// CRD's printer columns, else the Table's columns read from their
     /// cells. `table` names the Table's columns, which cell-sourced
-    /// definitions are bound to.
+    /// definitions are bound to; `shape` is the schema's word on the kind
+    /// ([`schema`]), which types what a path reaches where the definition
+    /// does not.
     pub fn resolve(
         group: &str,
         version: &str,
@@ -312,6 +332,7 @@ impl Columns {
         table: &[TableColumn],
         printer: Option<&[PrinterColumn]>,
         namespaced: bool,
+        shape: Option<&Shape>,
     ) -> Self {
         let definitions: Vec<Column> = match builtin::find(group, version, plural) {
             Some(defs) => defs.iter().map(|d| d.column()).collect(),
@@ -331,7 +352,7 @@ impl Columns {
                     .collect(),
             },
         };
-        Self::bind(definitions, table, namespaced)
+        Self::bind(definitions, table, namespaced, shape)
     }
 
     /// Bind each definition to the Table and give it its nushell name.
@@ -342,7 +363,13 @@ impl Columns {
     /// `.creationTimestamp`) is dropped; any other definition whose name is
     /// taken keeps its column under a `Column` suffix (`createdColumn`), so
     /// nothing kubectl prints is lost to a name.
-    fn bind(definitions: Vec<Column>, table: &[TableColumn], namespaced: bool) -> Self {
+    fn bind(
+        definitions: Vec<Column>,
+        table: &[TableColumn],
+        namespaced: bool,
+        shape: Option<&Shape>,
+    ) -> Self {
+        let leaf = |path: &Path| shape.map(|shape| shape.at(path)).unwrap_or_default();
         let cell = |name: &str, grammar: Grammar| {
             table
                 .iter()
@@ -372,9 +399,17 @@ impl Columns {
                 || (namespaced && lower == "namespace");
             let read = match &column.source {
                 Source::Path { paths, ty, agg } => {
-                    match paths.iter().map(|t| Path::parse(t)).collect() {
+                    match paths
+                        .iter()
+                        .map(|t| Path::parse(t))
+                        .collect::<Result<Vec<_>, _>>()
+                    {
                         Ok(paths) => Read::Path {
-                            paths,
+                            paths: paths
+                                .into_iter()
+                                .map(|p| (leaf(&p), p))
+                                .map(|(leaf, p)| (p, leaf))
+                                .collect(),
                             ty: *ty,
                             agg: *agg,
                         },
@@ -387,7 +422,7 @@ impl Columns {
             };
             let mut nu_name = column_name(&column.name);
             let repeats_identity = match &read {
-                Read::Path { paths, .. } => paths.iter().all(|p| identity.contains(p)),
+                Read::Path { paths, .. } => paths.iter().all(|(p, _)| identity.contains(p)),
                 // The Table's own Name, Namespace and Age, which the
                 // identity carries exactly.
                 Read::Cell { .. } | Read::Nothing => identity_name,
@@ -458,7 +493,10 @@ impl Columns {
 impl Resolved {
     fn value(&self, object: &Json, cells: Option<&[Json]>, span: Span) -> Value {
         let value = match &self.read {
-            Read::Path { paths, ty, agg } => aggregate(*agg, *ty, eval(paths, object), span),
+            Read::Path { paths, ty, agg } => {
+                let (leaf, nodes) = eval(paths, object);
+                aggregate(*agg, *ty, leaf, nodes, span)
+            }
             Read::Cell { index, grammar } => {
                 let cell = cells
                     .and_then(|cells| cells.get(*index))
@@ -476,12 +514,13 @@ impl Resolved {
     }
 }
 
-/// The nodes of the first path that reaches a non-null node; else the
-/// first path's.
-fn eval<'a>(paths: &[Path], object: &'a Json) -> Vec<&'a Json> {
-    let reaches = |nodes: &Vec<&Json>| nodes.iter().any(|n| !n.is_null());
-    let mut results = paths.iter().map(|p| p.eval(object));
-    let first = results.next().unwrap_or_default();
+/// The nodes of the first path that reaches a non-null node, else the
+/// first path's, with that path's leaf.
+fn eval<'a, 'p>(paths: &'p [(Path, Leaf)], object: &'a Json) -> (&'p Leaf, Vec<&'a Json>) {
+    const UNTYPED: &Leaf = &Leaf::untyped();
+    let reaches = |(_, nodes): &(&Leaf, Vec<&Json>)| nodes.iter().any(|n| !n.is_null());
+    let mut results = paths.iter().map(|(p, leaf)| (leaf, p.eval(object)));
+    let first = results.next().unwrap_or((UNTYPED, Vec::new()));
     match reaches(&first) {
         true => first,
         false => results.find(reaches).unwrap_or(first),
@@ -489,20 +528,28 @@ fn eval<'a>(paths: &[Path], object: &'a Json) -> Vec<&'a Json> {
 }
 
 /// The column's value from the nodes its path reached.
-fn aggregate(agg: Agg, ty: Ty, nodes: Vec<&Json>, span: Span) -> Value {
+fn aggregate(agg: Agg, ty: Ty, leaf: &Leaf, nodes: Vec<&Json>, span: Span) -> Value {
     match agg {
         Agg::First => match nodes.first() {
-            Some(node) => typed(ty, node, span),
+            Some(node) => typed(ty, node, leaf, span),
             None => Value::nothing(span),
         },
         Agg::All => {
-            let nodes: Vec<&Json> = match nodes.as_slice() {
-                [Json::Array(items)] => items.iter().collect(),
-                [Json::Null] => Vec::new(),
-                _ => nodes,
+            // A lone array is the list itself: its elements' leaf.
+            let element;
+            let (nodes, leaf): (Vec<&Json>, &Leaf) = match nodes.as_slice() {
+                [Json::Array(items)] => {
+                    element = leaf.element();
+                    (items.iter().collect(), &element)
+                }
+                [Json::Null] => (Vec::new(), leaf),
+                _ => (nodes, leaf),
             };
             Value::list(
-                nodes.into_iter().map(|n| typed(ty, n, span)).collect(),
+                nodes
+                    .into_iter()
+                    .map(|n| typed(ty, n, leaf, span))
+                    .collect(),
                 span,
             )
         }
@@ -528,19 +575,21 @@ fn aggregate(agg: Agg, ty: Ty, nodes: Vec<&Json>, span: Span) -> Value {
                     _ => std::cmp::Ordering::Equal,
                 });
             match max {
-                Some(node) => typed(ty, node, span),
+                Some(node) => typed(ty, node, leaf, span),
                 None => Value::nothing(span),
             }
         }
     }
 }
 
-/// `node` as a value of type `ty`; nothing when it is not one.
-fn typed(ty: Ty, node: &Json, span: Span) -> Value {
+/// `node` as a value of type `ty`; nothing when it is not one. A type that
+/// leaves the node its own shape (`String`, `Native`) leaves it to the
+/// schema's `leaf`: a timestamp, a quantity, or a structure holding them.
+fn typed(ty: Ty, node: &Json, leaf: &Leaf, span: Span) -> Value {
     match ty {
         Ty::String => match node {
-            Json::String(s) => condition_or_string(s, span),
-            other => other.clone().into_value(span),
+            Json::String(s) if !leaf.is_typed() => condition_or_string(s, span),
+            other => leaf.value(other.clone(), span),
         },
         // Exact for an int64; a float truncated, as the apiserver does.
         Ty::Integer => node
@@ -556,7 +605,7 @@ fn typed(ty: Ty, node: &Json, span: Span) -> Value {
             _ => Value::nothing(span),
         },
         Ty::Date => node.as_str().and_then(parse_date).into_value(span),
-        Ty::Native => node.clone().into_value(span),
+        Ty::Native => leaf.value(node.clone(), span),
         Ty::Memory => quantity_text(node)
             .and_then(|t| parse_memory(&t))
             .into_value(span),

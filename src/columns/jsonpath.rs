@@ -56,7 +56,29 @@ enum Literal {
     Null,
 }
 
+/// How one segment of a path moves through a schema.
+pub enum Step<'a> {
+    /// Into the member of this name.
+    Member(&'a str),
+    /// Into an element of a list: an index, a range, a filter.
+    Element,
+    /// Into every element of a list, or every value of an object.
+    Any,
+    /// Anywhere below: a recursive descent.
+    Descent,
+}
+
 impl Path {
+    /// The path as steps through a schema ([`super::schema::Shape::at`]).
+    pub fn steps(&self) -> impl Iterator<Item = Step<'_>> {
+        self.0.iter().map(|segment| match segment {
+            Segment::Member(name) => Step::Member(name),
+            Segment::Wildcard => Step::Any,
+            Segment::Recursive(_) => Step::Descent,
+            Segment::Index(_) | Segment::Range(..) | Segment::Filter(..) => Step::Element,
+        })
+    }
+
     /// Parse `text`, which may start with `$` or `{` as kubectl allows.
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.trim();

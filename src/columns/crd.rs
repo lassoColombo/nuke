@@ -5,7 +5,7 @@
 //! `additionalPrinterColumns`, or `null` for a resource that has no CRD (a
 //! built-in, an aggregated API), so the miss is not repeated per call. A CRD
 //! nuke is not allowed to read (403) is stored as `"forbidden"` for
-//! [`FORBIDDEN_TTL`] only, so a role that will never read it costs one
+//! [`cache::FORBIDDEN_TTL`] only, so a role that will never read it costs one
 //! request per five minutes rather than one per call, and a role granted
 //! since is picked up soon; the row reads the apiserver's cells meanwhile.
 //! An older nuke cannot parse the marker and simply reads the CRD again.
@@ -17,7 +17,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::Result;
 use http::Uri;
@@ -26,7 +25,7 @@ use serde_json::Value as Json;
 
 use super::PrinterColumn;
 use super::table::TableColumn;
-use crate::cache;
+use crate::cache::{self, Stored};
 use crate::kube_env::KubeEnv;
 use crate::values::json_array;
 
@@ -37,26 +36,12 @@ pub fn file(root: &Path, cluster_url: &Uri, group: &str, plural: &str) -> PathBu
         .join(format!("{plural}.{group}.json"))
 }
 
-/// What the cluster answered about a resource's CRD.
-#[derive(Debug, Clone, PartialEq)]
-enum Answer {
-    /// No such CRD (a 404): a built-in or an aggregated resource. Stored,
-    /// so the miss is paid once.
-    NoCrd,
-    /// nuke may not read it (a 403). Stored for [`FORBIDDEN_TTL`].
-    Forbidden,
-    /// Every served version's printer columns.
-    Versions(Versions),
-}
+/// What the cluster answered about a resource's CRD: every served
+/// version's printer columns; absent for a built-in or an aggregated
+/// resource; forbidden when nuke may not read it.
+type Answer = Stored<Versions>;
 
 type Versions = BTreeMap<String, Vec<PrinterColumn>>;
-
-/// How long a forbidden read is remembered: short, since a role may be
-/// granted at any time, and a role that is not costs a request per period.
-const FORBIDDEN_TTL: Duration = Duration::from_secs(5 * 60);
-
-/// The file's form of [`Answer::Forbidden`].
-const FORBIDDEN: &str = "forbidden";
 
 /// The printer columns of `version` of the custom resource `plural.group`,
 /// given the columns of the Table the apiserver just printed for it.
@@ -83,18 +68,18 @@ pub async fn printer_columns(
     let path = env
         .cache_root()
         .map(|root| file(&root, cluster_url, group, plural));
-    if let Lookup::Serve(columns) = lookup(path.as_deref().and_then(read), version, table) {
+    if let Lookup::Serve(columns) = lookup(path.as_deref().and_then(cache::read), version, table) {
         return Ok(columns);
     }
     let answer = fetch(client, group, plural).await?;
     if let Some(path) = &path {
         // A failed write only costs the next call a fetch.
-        let _ = write(path, &answer);
+        let _ = cache::write(path, &answer);
     }
     Ok(match answer {
-        Answer::Versions(versions) => Some(versions.get(version).cloned().unwrap_or_default())
+        Answer::Value(versions) => Some(versions.get(version).cloned().unwrap_or_default())
             .filter(|columns| !stale(columns, table)),
-        Answer::NoCrd | Answer::Forbidden => None,
+        Answer::Absent | Answer::Forbidden => None,
     })
 }
 
@@ -112,8 +97,8 @@ enum Lookup {
 /// the Table; anything else is read anew.
 fn lookup(stored: Option<Answer>, version: &str, table: &[TableColumn]) -> Lookup {
     match stored {
-        Some(Answer::NoCrd | Answer::Forbidden) => Lookup::Serve(None),
-        Some(Answer::Versions(mut versions)) => match versions.remove(version) {
+        Some(Answer::Absent | Answer::Forbidden) => Lookup::Serve(None),
+        Some(Answer::Value(mut versions)) => match versions.remove(version) {
             Some(columns) if !stale(&columns, table) => Lookup::Serve(Some(columns)),
             _ => Lookup::Refetch,
         },
@@ -125,8 +110,8 @@ async fn fetch(client: &Client, group: &str, plural: &str) -> Result<Answer> {
     let url = format!("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/{plural}.{group}");
     let request = http::Request::get(url).body(Vec::new())?;
     match client.request::<Json>(request).await {
-        Ok(crd) => Ok(Answer::Versions(columns_of(&crd))),
-        Err(kube::Error::Api(status)) if status.code == 404 => Ok(Answer::NoCrd),
+        Ok(crd) => Ok(Answer::Value(columns_of(&crd))),
+        Err(kube::Error::Api(status)) if status.code == 404 => Ok(Answer::Absent),
         Err(kube::Error::Api(status)) if status.code == 403 => Ok(Answer::Forbidden),
         Err(e) => Err(anyhow::Error::new(e).context(format!("reading the CRD {plural}.{group}"))),
     }
@@ -165,41 +150,11 @@ pub fn stale(printer: &[PrinterColumn], table: &[TableColumn]) -> bool {
             != significant(printer.iter().map(|c| c.name.as_str()))
 }
 
-/// The stored answer, when there is one younger than its TTL:
-/// [`FORBIDDEN_TTL`] for a forbidden read, [`cache::TTL`] otherwise. The
-/// file holds the versions, `null` for "no CRD", or `"forbidden"`;
-/// anything else is no answer.
-fn read(path: &Path) -> Option<Answer> {
-    let modified = path.metadata().and_then(|m| m.modified()).ok()?;
-    let text = std::fs::read_to_string(path).ok()?;
-    let answer = match serde_json::from_str::<Json>(&text).ok()? {
-        Json::Null => Answer::NoCrd,
-        Json::String(s) if s == FORBIDDEN => Answer::Forbidden,
-        versions => Answer::Versions(serde_json::from_value(versions).ok()?),
-    };
-    let ttl = match answer {
-        Answer::Forbidden => FORBIDDEN_TTL,
-        _ => cache::TTL,
-    };
-    (cache::age(modified) < ttl).then_some(answer)
-}
-
-/// Store `answer` atomically. A forbidden read replaces what is stored:
-/// the CRD is read only when that was unusable.
-fn write(path: &Path, answer: &Answer) -> Result<()> {
-    let stored = match answer {
-        Answer::Versions(versions) => serde_json::to_value(versions)?,
-        Answer::NoCrd => Json::Null,
-        Answer::Forbidden => Json::String(FORBIDDEN.into()),
-    };
-    cache::write_atomic(path, &serde_json::to_vec(&stored)?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::time::SystemTime;
+    use std::time::{Duration, SystemTime};
 
     #[test]
     fn reads_the_columns_of_every_version() {
@@ -265,7 +220,7 @@ mod tests {
                 .collect()
         };
         let stored = || {
-            Some(Answer::Versions(
+            Some(Answer::Value(
                 [("v1".to_string(), ready.clone())].into_iter().collect(),
             ))
         };
@@ -282,7 +237,7 @@ mod tests {
         // A version the stored CRD did not serve.
         assert_eq!(lookup(stored(), "v2", &agreeing), Lookup::Refetch);
         assert_eq!(
-            lookup(Some(Answer::NoCrd), "v1", &agreeing),
+            lookup(Some(Answer::Absent), "v1", &agreeing),
             Lookup::Serve(None)
         );
         assert_eq!(
@@ -300,30 +255,33 @@ mod tests {
         assert!(
             path.ends_with("columns/https%3A%2F%2F127.0.0.1%3A6443/ciliumnodes.cilium.io.json")
         );
-        write(&path, &Answer::NoCrd).unwrap();
-        assert_eq!(read(&path), Some(Answer::NoCrd));
+        cache::write(&path, &Answer::Absent).unwrap();
+        assert_eq!(cache::read::<Versions>(&path), Some(Answer::Absent));
         let versions: Versions = [("v2".to_string(), vec![])].into_iter().collect();
-        write(&path, &Answer::Versions(versions.clone())).unwrap();
-        assert_eq!(read(&path), Some(Answer::Versions(versions.clone())));
+        cache::write(&path, &Answer::Value(versions.clone())).unwrap();
+        assert_eq!(
+            cache::read::<Versions>(&path),
+            Some(Answer::Value(versions.clone()))
+        );
         // A forbidden read replaces it, and serves for minutes only.
-        write(&path, &Answer::Forbidden).unwrap();
-        assert_eq!(read(&path), Some(Answer::Forbidden));
+        cache::write(&path, &Answer::Forbidden).unwrap();
+        assert_eq!(cache::read::<Versions>(&path), Some(Answer::Forbidden));
         let age = |path: &Path, age: Duration| {
             let file = std::fs::File::options().write(true).open(path).unwrap();
             file.set_modified(SystemTime::now() - age).unwrap();
         };
-        let past_forbidden = FORBIDDEN_TTL + Duration::from_secs(1);
+        let past_forbidden = cache::FORBIDDEN_TTL + Duration::from_secs(1);
         age(&path, past_forbidden);
-        assert_eq!(read(&path), None);
+        assert_eq!(cache::read::<Versions>(&path), None);
         // The other answers keep discovery's TTL.
-        write(&path, &Answer::NoCrd).unwrap();
+        cache::write(&path, &Answer::Absent).unwrap();
         age(&path, past_forbidden);
-        assert_eq!(read(&path), Some(Answer::NoCrd));
+        assert_eq!(cache::read::<Versions>(&path), Some(Answer::Absent));
         age(&path, cache::TTL + Duration::from_secs(1));
-        assert_eq!(read(&path), None);
+        assert_eq!(cache::read::<Versions>(&path), None);
         // A file nuke did not write is no answer.
         cache::write_atomic(&path, b"\"other\"").unwrap();
-        assert_eq!(read(&path), None);
+        assert_eq!(cache::read::<Versions>(&path), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

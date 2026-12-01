@@ -1,0 +1,119 @@
+{
+  "AppProject": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Application": {
+    "object": {
+      "fields": {
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "object": {
+            "fields": {
+              "conditions": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "lastTransitionTime": "date"
+                    }
+                  }
+                }
+              },
+              "health": {
+                "object": {
+                  "fields": {
+                    "lastTransitionTime": "date"
+                  }
+                }
+              },
+              "history": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "deployStartedAt": "date",
+                      "deployedAt": "date"
+                    }
+                  }
+                }
+              },
+              "observedAt": "date",
+              "operationState": {
+                "object": {
+                  "fields": {
+                    "finishedAt": "date",
+                    "startedAt": "date"
+                  }
+                }
+              },
+              "reconciledAt": "date",
+              "resources": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "health": {
+                        "object": {
+                          "fields": {
+                            "lastTransitionTime": "date"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "sourceHydrator": {
+                "object": {
+                  "fields": {
+                    "currentOperation": {
+                      "object": {
+                        "fields": {
+                          "finishedAt": "date",
+                          "startedAt": "date"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

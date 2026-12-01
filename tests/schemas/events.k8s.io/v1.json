@@ -1,0 +1,35 @@
+{
+  "Event": {
+    "object": {
+      "fields": {
+        "deprecatedFirstTimestamp": "date",
+        "deprecatedLastTimestamp": "date",
+        "eventTime": "date",
+        "metadata": {
+          "object": {
+            "fields": {
+              "creationTimestamp": "date",
+              "deletionTimestamp": "date",
+              "managedFields": {
+                "list": {
+                  "object": {
+                    "fields": {
+                      "time": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "series": {
+          "object": {
+            "fields": {
+              "lastObservedTime": "date"
+            }
+          }
+        }
+      }
+    }
+  }
+}

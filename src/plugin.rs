@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::cache;
 use crate::discovery::{self, DiscoveryCache};
 use crate::kube_env::KubeEnv;
 use anyhow::Result;
+use kube::config::KubeConfigOptions;
 use kube::{Client, Config};
 use tokio::runtime::Runtime;
 
@@ -18,9 +19,28 @@ struct Cached {
     cache: Arc<DiscoveryCache>,
 }
 
+/// The last connection made, and what it was made from: the kubeconfig
+/// files with their mtimes and the `--context/--cluster/--user` selection.
+/// A single slot, as [`Cached`] is.
+struct Connected {
+    files: Vec<(PathBuf, Option<SystemTime>)>,
+    selection: [Option<String>; 3],
+    at: Instant,
+    config: Config,
+    client: Client,
+}
+
+/// How long a connection is reused: long enough for a burst of completions
+/// or a pipeline of commands to share one TLS session and one run of an
+/// `exec` credential plugin, short enough that what changes outside the
+/// kubeconfig files (a client certificate rotated on disk, a credential
+/// without an expiry) is picked up soon.
+const CLIENT_TTL: Duration = Duration::from_secs(60);
+
 pub struct NukePlugin {
     pub rt: Runtime,
     discovery: Mutex<Option<Cached>>,
+    connected: Mutex<Option<Connected>>,
 }
 
 impl NukePlugin {
@@ -28,7 +48,40 @@ impl NukePlugin {
         Self {
             rt: Runtime::new().expect("failed to create tokio runtime"),
             discovery: Mutex::new(None),
+            connected: Mutex::new(None),
         }
+    }
+
+    /// The config and a client for the selected context/cluster/user: the
+    /// last connection while it is younger than [`CLIENT_TTL`], was made
+    /// for the same selection, and the kubeconfig files it was made from
+    /// have not moved; else a new one ([`KubeEnv::connect`]). The kubeconfig
+    /// is still resolved per call, as `$env.KUBECONFIG` may change at any
+    /// time: only reading it and connecting are spared.
+    pub async fn connect(
+        &self,
+        env: &KubeEnv,
+        options: &KubeConfigOptions,
+    ) -> Result<(Config, Client)> {
+        let files = env.kubeconfig_files();
+        let selection = [&options.context, &options.cluster, &options.user].map(Clone::clone);
+        let connected = || self.connected.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(hit) = connected().as_ref()
+            && hit.files == files
+            && hit.selection == selection
+            && hit.at.elapsed() < CLIENT_TTL
+        {
+            return Ok((hit.config.clone(), hit.client.clone()));
+        }
+        let (config, client) = env.connect(options).await?;
+        *connected() = Some(Connected {
+            files,
+            selection,
+            at: Instant::now(),
+            config: config.clone(),
+            client: client.clone(),
+        });
+        Ok((config, client))
     }
 
     /// The discovery index for the cluster `config` addresses, from the file
@@ -195,7 +248,6 @@ impl nu_plugin::Plugin for NukePlugin {
 mod tests {
     use super::*;
     use futures::executor::block_on;
-    use std::time::Duration;
 
     fn serve(stored: Option<(i32, SystemTime)>, knows: bool, fetched: Result<i32>) -> Result<i32> {
         block_on(fresh_or_fetch(stored, |_| knows, async { fetched }))
@@ -232,6 +284,52 @@ mod tests {
         plugin.remember(&path, &built);
         let (read, _) = plugin.read(&path).unwrap();
         assert!(Arc::ptr_eq(&read, &built));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A connection is reused while the kubeconfig file and the selection
+    /// hold, and made anew when either moves.
+    #[test]
+    fn a_connection_stands_while_its_kubeconfig_does() {
+        let dir = std::env::temp_dir().join(format!("nuke-connect-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config");
+        let kubeconfig = |port: u16| {
+            format!(
+                "apiVersion: v1\nkind: Config\ncurrent-context: a\n\
+                 clusters:\n- name: a\n  cluster: {{server: \"http://127.0.0.1:{port}\"}}\n\
+                 - name: b\n  cluster: {{server: \"http://127.0.0.1:3\"}}\n\
+                 users:\n- name: a\n  user: {{}}\n\
+                 contexts:\n- name: a\n  context: {{cluster: a, user: a}}\n"
+            )
+        };
+        let write = |port: u16, modified: SystemTime| {
+            std::fs::write(&path, kubeconfig(port)).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(modified).unwrap();
+        };
+        let env = KubeEnv::with_kubeconfig(&path);
+        let plugin = NukePlugin::new();
+        let port = |options: &KubeConfigOptions| {
+            let (config, _) = plugin.rt.block_on(plugin.connect(&env, options)).unwrap();
+            config.cluster_url.port_u16()
+        };
+        let current = KubeConfigOptions::default();
+        let then = SystemTime::now() - Duration::from_secs(60);
+        write(1, then);
+        assert_eq!(port(&current), Some(1));
+        // The same file as far as its mtime says: the connection stands.
+        write(2, then);
+        assert_eq!(port(&current), Some(1));
+        // Another selection is another connection.
+        let other = KubeConfigOptions {
+            cluster: Some("b".into()),
+            ..Default::default()
+        };
+        assert_eq!(port(&other), Some(3));
+        // The file moved: it is read again.
+        write(2, SystemTime::now());
+        assert_eq!(port(&current), Some(2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

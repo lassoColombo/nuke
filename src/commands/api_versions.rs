@@ -67,7 +67,7 @@ async fn run_api_versions(
 ) -> Result<PipelineData> {
     let span = call.head;
     let selection = crate::kube_env::selection(call)?;
-    let (config, client) = env.connect(&selection).await?;
+    let (config, client) = plugin.connect(env, &selection).await?;
     let cache = plugin
         .discovery_or_fetch(env, &client, &config, |_| true)
         .await?;

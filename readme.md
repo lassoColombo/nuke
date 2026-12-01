@@ -99,13 +99,13 @@ Following, the main conceptual differences you will find from the original kubec
 | --- | --- |
 | `compact` | The columns `kubectl get` prints, typed and flat: a count is an `int`, a quantity a `filesize`, a timestamp a `date`, a condition a `bool`, a multi-valued field a `list` of scalars. One line per object. **Default when listing.** |
 | `wide` | Everything `compact` has, plus the columns `kubectl get -o wide` adds and the sub-objects behind compact's scalars (a Service's `ports` records, an Endpoints' `subsets`, a selector). **Default for a single object.** |
-| `full` | The raw object from the apiserver, converted verbatim. |
+| `full` | The whole object from the apiserver, typed by the cluster's own schema: every timestamp a `date`, every CPU quantity an `int` of millicores, every memory or storage quantity a `filesize`, all the way down. |
 
 ```nu
 nuke get po                  # compact table   (list default)
 nuke get po -o wide          # + ip / node / nominatedNode / …
 nuke get po my-pod           # wide record     (single-object default)
-nuke get po my-pod -o full   # the raw object
+nuke get po my-pod -o full   # the whole object, typed
 ```
 
 Every row starts with `name`, `namespace` (for a namespaced resource) and ends its compact part with `created`; wide adds `owner`. In between, the columns are kubectl's own, under camelCase names (`Up-to-date` → `upToDate`, `External-IP` → `externalIP`), and come from one of three places:
@@ -113,10 +113,40 @@ Every row starts with `name`, `namespace` (for a namespaced resource) and ends i
 | Resource | Columns | How |
 | --- | --- | --- |
 | a built-in (`pods`, `deployments`, `nodes`, …) | kubectl's | nuke's own definitions, one JSONPath per column over the object, checked against the apiserver's printer by the test suite |
-| a custom resource | the CRD's `additionalPrinterColumns` | the same JSONPaths the apiserver prints from, read natively, so a list stays a list; the CRD is fetched once and cached next to discovery |
+| a custom resource | the CRD's `additionalPrinterColumns` | the same JSONPaths the apiserver prints from, read natively, so a list stays a list; a column the CRD computes with a CEL `expression` instead is the apiserver's cell; the CRD is fetched once and cached next to discovery |
 | anything else (an aggregated API, a CRD you may not read) | the apiserver's Table columns | each cell parsed: `True`/`False` a `bool`, `<none>` nothing |
 
 Where kubectl falls back from one field to another, so does nuke: an Event's `lastSeen` is its series' last observation, else `lastTimestamp`, else `firstTimestamp`, else the new API's `eventTime`. A CRD's columns are read anew as soon as the apiserver's Table shows they changed. A field is read as the API stores it, never as kubectl prints it: a Service's `port` and `protocol` are lists of the ports' fields (and `ports`, in wide, the records), a PVC's `capacity` a `filesize`, a node's `internalIP` a list. The few cells kubectl computes from several fields with no single source (a pod's `status` and `restarts`, a node's `roles`), or prints as one `kind/name` or `k=v` text from a sub-object (an Event's `object`, a selector), are the apiserver's cells, parsed; the sub-object itself is in wide. A CRD that declares no printer columns shows only the identity columns, exactly as `kubectl get` shows only NAME and AGE for it: the object is still there under `-o full`.
+
+#### Types come from the cluster's schema
+
+The apiserver publishes the OpenAPI schema of everything it serves, custom resources included. Nuke reads the schema of a resource's group-version the first time it is asked for, keeps the fields that are timestamps or quantities next to discovery for the same 6 hours, and types every object with it — the whole of `full`, and whatever a `compact` or `wide` column reaches (a ResourceQuota's `hard` and `used`, a CRD's `string` column over a timestamp):
+
+```nu
+nuke get po -n kube-system -o full
+| where status.startTime > ((date now) - 1hr)
+| each {|p| {name: $p.metadata.name, started: ($p.status.startTime | format date "%H:%M:%S"), requests: $p.spec.containers.0.resources.requests?} }
+| first 2
+```
+```
+╭───┬──────────────────────────┬──────────┬──────────────────────╮
+│ # │           name           │ started  │       requests       │
+├───┼──────────────────────────┼──────────┼──────────────────────┤
+│ 0 │ coredns-559f6c778d-2tvcs │ 21:16:43 │ ╭────────┬─────────╮ │
+│   │                          │          │ │ cpu    │ 100     │ │
+│   │                          │          │ │ memory │ 73.4 MB │ │
+│   │                          │          │ ╰────────┴─────────╯ │
+│ 1 │ coredns-559f6c778d-bcvbq │ 21:16:43 │ ╭────────┬─────────╮ │
+│   │                          │          │ │ cpu    │ 100     │ │
+│   │                          │          │ │ memory │ 73.4 MB │ │
+│   │                          │          │ ╰────────┴─────────╯ │
+╰───┴──────────────────────────┴──────────┴──────────────────────╯
+```
+
+- A quantity has no unit in the schema, so its key decides: `cpu` is millicores; `memory`, `storage`, `ephemeral-storage` and `hugepages-*` are a `filesize`, behind a quota's `requests.`/`limits.` prefix too. Any other quantity (a count of `pods`, an extended resource like `nvidia.com/gpu`) stays as the apiserver wrote it.
+- Durations stay as they are: no schema marks one.
+- Everything else is the JSON's own shape, and so is every object of a cluster that serves no schema for the resource, or one you may not read.
+- For the object exactly as the apiserver wrote it — to pipe into `to yaml`, say — use `nuke http-get`.
 
 ### Resource lookup
 
@@ -158,6 +188,12 @@ nuke get po -A -l k8s-app=kube-dns --show-owner | select name namespace owner st
 │ 0 │ coredns-559f6c778d-jm6s4 │ kube-system │ replicaset/coredns-559f6c778d │ Running │
 │ 1 │ coredns-559f6c778d-w8mg7 │ kube-system │ replicaset/coredns-559f6c778d │ Running │
 ╰───┴──────────────────────────┴─────────────┴───────────────────────────────┴─────────╯
+```
+
+`--field-selector` is kubectl's too, and just as verbatim: the apiserver filters on the fields it supports for the resource and refuses the others. Use it where the filter saves the transfer; anything else is a `where` away.
+
+```nu
+nuke get po -A --field-selector status.phase=Running,spec.nodeName=node-1
 ```
 
 ### Decorators
@@ -203,7 +239,7 @@ nuke hands back **typed, structured values**, and shaping the result in nushell 
 nuke get po | get name                    # kubectl get po -o name
 nuke get po | sort-by created             # kubectl get po --sort-by=.metadata.creationTimestamp
 nuke get po -o wide | get node            # kubectl get po -o jsonpath='{.items[*].spec.nodeName}'
-nuke get po -o full | to yaml             # kubectl get po -o yaml
+nuke http-get /api/v1/namespaces/default/pods/my-pod | to yaml   # kubectl get po my-pod -o yaml
 ```
 
 ## Kubeconfig
@@ -215,9 +251,11 @@ Which files those names are read from is resolved per call, from the live enviro
 | Variable | Effect |
 | --- | --- |
 | `KUBECONFIG` | path list of kubeconfigs (`:`-separated on unix), merged left to right — first value wins; a relative path is relative to the shell's current directory and listed files that do not exist are skipped, like kubectl; unset ⇒ `$HOME/.kube/config` |
-| `XDG_CACHE_HOME` | where nuke keeps each cluster's discovery (`nuke/discovery`) and the printer columns of the CRDs it has read (`nuke/columns`); unset ⇒ `$HOME/.cache` |
+| `XDG_CACHE_HOME` | where nuke keeps each cluster's discovery (`nuke/discovery`), the printer columns of the CRDs it has read (`nuke/columns`) and the typed fields of the schemas it has read (`nuke/schema`); unset ⇒ `$HOME/.cache` |
 
 Reading the kubeconfig on every call rather than at plugin startup is what keeps `$env.KUBECONFIG = ...` in your shell meaningful — the plugin process outlives the assignment, its own environment does not.
+
+The connection itself is kept for a minute and reused while the same kubeconfig files (by modification time) and the same `--context`/`--cluster`/`--user` are asked for, so a pipeline of commands or a burst of completions shares one TLS session and one run of an `exec` credential plugin.
 
 Structured access to the kubeconfig itself:
 ```nu
@@ -368,20 +406,21 @@ Get Kubernetes resources
 
 **Flags**
 
-| Flag                     | Type     | Description                                                                          |
-| ------------------------ | -------- | ------------------------------------------------------------------------------------ |
-| `--user`                 | `string` | Kubeconfig user to use                                                               |
-| `--context`              | `string` | Kubeconfig context to use                                                            |
-| `--cluster`              | `string` | Kubeconfig cluster to use                                                            |
-| `--namespace`, `-n`      | `string` | Namespace to use                                                                     |
-| `--output`, `-o`         | `string` | Output format: compact \| wide \| full (default: compact for lists, wide for single) |
-| `--all-namespaces`, `-A` | `switch` | List resources across all namespaces                                                 |
-| `--labels`, `-l`         | `string` | Label selector: comma-separated key=value pairs (e.g. app=web,tier=frontend)         |
-| `--show-labels`          | `switch` | Show labels as a column                                                              |
-| `--show-annotations`     | `switch` | Show annotations as a column                                                         |
-| `--show-owner`           | `switch` | Show controller owner as a column                                                    |
-| `--show-finalizers`      | `switch` | Show finalizers as a column                                                          |
-| `--show-managed-fields`  | `switch` | Show managed-fields managers as a column                                             |
+| Flag                     | Type     | Description                                                                                        |
+| ------------------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `--user`                 | `string` | Kubeconfig user to use                                                                             |
+| `--context`              | `string` | Kubeconfig context to use                                                                          |
+| `--cluster`              | `string` | Kubeconfig cluster to use                                                                          |
+| `--namespace`, `-n`      | `string` | Namespace to use                                                                                   |
+| `--output`, `-o`         | `string` | Output format: compact \| wide \| full (default: compact for lists, wide for single)               |
+| `--all-namespaces`, `-A` | `switch` | List resources across all namespaces                                                               |
+| `--labels`, `-l`         | `string` | Label selector: comma-separated key=value pairs (e.g. app=web,tier=frontend)                       |
+| `--field-selector`       | `string` | Field selector: comma-separated field=value pairs (e.g. status.phase=Running,spec.nodeName=node-1) |
+| `--show-labels`          | `switch` | Show labels as a column                                                                            |
+| `--show-annotations`     | `switch` | Show annotations as a column                                                                       |
+| `--show-owner`           | `switch` | Show controller owner as a column                                                                  |
+| `--show-finalizers`      | `switch` | Show finalizers as a column                                                                        |
+| `--show-managed-fields`  | `switch` | Show managed-fields managers as a column                                                           |
 
 ### `nuke http-get`
 

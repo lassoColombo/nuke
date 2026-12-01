@@ -6,9 +6,12 @@ pub mod http_get;
 pub mod rollout_status;
 pub mod top;
 
-use kube::Client;
+use kube::{Client, Config};
 use nu_protocol::LabeledError;
 use serde_json::Value as Json;
+
+use crate::columns::schema::{self, Shapes};
+use crate::kube_env::KubeEnv;
 
 /// GET `path` (`/api/v1/namespaces/x/pods/web`) from the apiserver as
 /// JSON: every command reads objects in this one representation, the one
@@ -23,6 +26,41 @@ pub async fn list_json(client: &Client, path: &str) -> anyhow::Result<Vec<Json>>
     Ok(crate::values::take_items(
         &mut get_json(client, path).await?,
     ))
+}
+
+/// The `Accept` of [`list_metadata`]: each object's metadata alone, or the
+/// plain list from a server that has no such representation of the resource.
+const ACCEPT_METADATA: &str =
+    "application/json;as=PartialObjectMetadataList;v=v1;g=meta.k8s.io, application/json";
+
+/// The `items` of the list at `path`, each reduced by the apiserver to its
+/// `metadata`: what a completion reads (names, labels), without the specs
+/// and statuses of a whole namespace per keystroke.
+pub async fn list_metadata(client: &Client, path: &str) -> anyhow::Result<Vec<Json>> {
+    let request = http::Request::get(path)
+        .header(http::header::ACCEPT, ACCEPT_METADATA)
+        .body(Vec::new())?;
+    let mut list: Json = client.request(request).await?;
+    Ok(crate::values::take_items(&mut list))
+}
+
+/// The schema's shapes of `group/version` ([`schema`]). A failure to read
+/// them is not a failure of the command: the objects are typed as their
+/// JSON is, with a note.
+pub async fn shapes(
+    env: &KubeEnv,
+    client: &Client,
+    config: &Config,
+    group: &str,
+    version: &str,
+) -> Option<Shapes> {
+    match schema::shapes(env, client, &config.cluster_url, group, version).await {
+        Ok(shapes) => shapes,
+        Err(e) => {
+            eprintln!("nuke: {}", describe(&e));
+            None
+        }
+    }
 }
 
 /// Render an error for the user: every cause in the chain, outermost first,
